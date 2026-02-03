@@ -1,0 +1,56 @@
+services:
+  db:
+    container_name: student-lecture-db
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: always
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=YourStrong@Passw0rd
+      - MSSQL_PID=Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - sql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P 'YourStrong@Passw0rd' -Q 'SELECT 1' -C || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  backend:
+    container_name: student-lecture-backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Server=db;Database=StudentLectureDb;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=True;
+      - JwtSettings__Key=ThisIsA_StrongSuperSecureKey_WithAtLeast32Characters!
+      - JwtSettings__Issuer=StudentLectureAPI
+      - JwtSettings__Audience=StudentLectureClient
+    ports:
+      - "5176:80"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads-data:/app/Uploads
+
+  frontend:
+    container_name: student-lecture-frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=http://localhost:5176/api
+    restart: always
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  sql-data:
+  uploads-data:
